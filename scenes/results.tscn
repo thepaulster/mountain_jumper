@@ -5,6 +5,7 @@
 [ext_resource type="AudioStream" uid="uid://ify6ssbrsmj7" path="res://assets/sounds/coin.wav" id="3_r4wmc"]
 
 [node name="Results" type="CanvasLayer" unique_id=347907637]
+layer = 10
 script = ExtResource("1_21kdr")
 
 [node name="Dim" type="ColorRect" parent="." unique_id=1812365435]
@@ -42,16 +43,19 @@ horizontal_alignment = 1
 
 [node name="Distance" type="Label" parent="Box/List" unique_id=192529768]
 layout_mode = 2
+theme_override_font_sizes/font_size = 26
 text = "Distance  0 m"
 horizontal_alignment = 1
 
 [node name="Tricks" type="Label" parent="Box/List" unique_id=698531518]
 layout_mode = 2
+theme_override_font_sizes/font_size = 26
 text = "Tricks  0"
 horizontal_alignment = 1
 
 [node name="Cowries" type="Label" parent="Box/List" unique_id=49875630]
 layout_mode = 2
+theme_override_font_sizes/font_size = 26
 text = "Cowries  0"
 horizontal_alignment = 1
 
@@ -64,8 +68,8 @@ horizontal_alignment = 1
 
 [node name="Best" type="Label" parent="Box/List" unique_id=220679679]
 layout_mode = 2
-text = "Best  0 m
-"
+theme_override_font_sizes/font_size = 26
+text = "Best  0 m"
 horizontal_alignment = 1
 
 [node name="FlyAgain" type="Button" parent="Box/List" unique_id=805202627]

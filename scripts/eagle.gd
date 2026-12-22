@@ -11,14 +11,14 @@ enum State { WAIT, HUNT, LEAVE }
 var state := State.WAIT
 
 const FIRST_WAIT := 14.0          # seconds of flying before it can ever appear
-const HUNT_SPEED := 740.0         # its top speed. Your normal glide is a little faster.
+const HUNT_SPEED := 820.0         # its top speed: faster than your glide (~760), slower than a good dive
 const TURN := 2.4                 # how sharply it can steer (bigger = sharper)
 const CATCH_RADIUS := 30.0        # this close and it has you
 const GIVE_UP_TIME := 14.0        # it gives up after hunting this long...
 const GIVE_UP_DISTANCE := 1600.0  # ...or if you get this far ahead of it
 const ESCAPE_POINTS := 150        # points for escaping
 const CAVE_ESCAPE_POINTS := 250   # more for losing it in a cave
-const GROUND_CLEARANCE := 95.0    # the eagle never flies closer to the ground than this
+const GROUND_CLEARANCE := 115.0   # the eagle never flies closer to the ground than this
 
 var velocity := Vector2.ZERO
 var wait_timer := 0.0

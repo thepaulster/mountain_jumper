@@ -7,6 +7,7 @@ extends CanvasLayer
 @onready var resume_button: Button = $Menu/Box/List/Resume
 @onready var restart_button: Button = $Menu/Box/List/Restart
 @onready var sound_button: Button = $Menu/Box/List/Sound
+@onready var lesson_button: Button = $Menu/Box/List/Lesson
 
 var in_run := false        # only allow pausing while actually flying
 
@@ -24,6 +25,7 @@ func _ready() -> void:
 	player.jumped.connect(start_run)
 	player.died.connect(end_run)
 	sound_button.pressed.connect(toggle_sound)
+	lesson_button.pressed.connect(replay_lesson)
 	update_sound_label()  
 
 
@@ -65,6 +67,13 @@ func resume() -> void:
 func restart() -> void:
 	get_tree().paused = false                  # must unfreeze first, or the new game starts frozen
 	get_tree().reload_current_scene()
+
+# Forget that the lesson was done, and start over from the ledge.
+func replay_lesson() -> void:
+	SaveData.tutorial_done = false
+	SaveData.save_game()
+	restart()
+
 
 func toggle_sound() -> void:
 	SaveData.sound_on = not SaveData.sound_on   # flip it: on becomes off, off becomes on

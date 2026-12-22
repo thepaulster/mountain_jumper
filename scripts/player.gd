@@ -9,42 +9,47 @@ signal jumped
 
 # Which way the nose points (in radians).
 # 0 = flat to the right. Bigger = nose further down.
-# 0.6 is about 35 degrees down, a gentle glide.
-@export var angle := 0.6
+# 0.42 is about 24 degrees down, the normal glide.
+@export var angle := 0.42
 # The ground. We plug it in from the Inspector in the Main scene.
 @export var terrain:Terrain
 
-# How fast holding turns the nose up (radians per second).
-const PULL := 2.8 #3.6
-# How fast the nose drops back down when you let go.
-const DROP := 1.2 #2.4
-# Where the nose settles when you are not holding (about 35 degrees down).
-const DIVE := 0.5  # 0.6
-const PUSH := 2.6           # how fast holding "dive" tips the nose down
-const DIVE_LIMIT := 1.3     # steepest dive you can hold (about 75° down)
-
-# --- Deep dive ---
-# Keep your finger off and the nose keeps tipping down, past the normal glide.
-# Set DEEP_DIVE to false to switch it off.
-const DEEP_DIVE := false
-const DIVE_MAX := 1.0      # 1.22 steepest dive, about 70 degrees down
-const DIVE_DELAY := 0.6     # seconds of letting go before the nose tips further
-const DIVE_RAMP := 1.3      # seconds to go from the normal glide to the steepest dive
-var release_time := 0.0     # how long since you let go
+# --- Steering: each control AIMS the nose at an angle ---
+# Angles in radians: 0 = level, negative = nose up, positive = nose down.
+const CLIMB_ANGLE := -0.35  # hold right: aim about 20° up
+const DIVE := 0.42          # hands off: the normal glide, about 24° down
+const DIVE_LIMIT := 1.3     # hold left: aim about 75° down
+const AIM := 4.0            # how eagerly the nose swings toward its aim (bigger = snappier)
+const MAX_TURN := 3.2       # the fastest the nose can ever swing (radians per second)
+# --- Loops (steering) ---
+# To loop: dive until you're fast, then hold right and KEEP holding once you've levelled out.
+const LOOP_SPEED := 900.0   # your dive must get faster than this
+const LOOP_KEEP := 780.0    # and you must still have this much once you've levelled out
+const PULL := 2.8           # how fast the nose turns during a loop (radians per second)
+var loop_ready := false     # did this speed come from your own dive?
+var looping := false        # are we going round right now?
 
 # Speed gained per second when pointing straight down.
-const DIVE_PUSH := 950.0
+const DIVE_PUSH := 650.0
 # Speed lost per second when pointing straight up.
-const CLIMB_COST := 500.0 #650.0
+const CLIMB_COST := DIVE_PUSH    # must equal DIVE_PUSH, or tapping creates free energy
 # Air pushing back. The faster you go, the harder it pushes.
-const AIR_DRAG := 0.00075
+const AIR_DRAG := 0.00051
 # Extra speed lost while holding the pull. Stops endless loops.
-const PULL_DRAG := 0.22  #0.35
+const PULL_DRAG := 0.08
 # Slowest and fastest you can ever go.
 const MIN_SPEED := 60.0
 const MAX_SPEED := 1250.0
 # A wingsuit always sinks a little, even flying level.
 const SINK := 40.0
+# Not pulling up? Then you fall a bit more, so you always come down to the mountain.
+const GLIDE_FALL := 60.0     # bigger = you come down sooner
+# Wings need speed to hold you up. Slower than BEST_SPEED, you sink extra.
+const BEST_SPEED := 550.0    # at this speed or faster, the wings work fully
+const SLOW_SINK := 900.0     # extra sinking (px/s) if you were almost stopped
+# Too high above the mountain? A downdraft pushes you back toward the action.
+const DOWNDRAFT_START := 450.0   # height above the ground (px) where it begins
+const DOWNDRAFT := 250.0         # how hard it pushes down at full strength (px/s)
 # Stall: below STALL_SPEED you stall, above RECOVER_SPEED you fly again.
 const STALL_SPEED := 230.0
 const RECOVER_SPEED := 340.0
@@ -90,10 +95,10 @@ var fall_timer := 0.0
 var trick_points := 0      # points that are safely banked
 var prox_time := 0.0       # how long the current close pass has lasted (seconds)
 var prox_pending := 0.0    # points from the current close pass, not banked yet
-# --- Loops ---
+# --- Loops (scoring) ---
 const LOOP_POINTS := 200      # points for each full loop
 const LOOP_BOOST := 120.0     # speed added for each full loop
-var loop_turn := 0.0          # how far the nose has turned up in a row (negative = up)
+var loop_turn := 0.0          # how far round this loop we are (negative = up)
 var loops := 0                # loops this run
 
 # --- Combo ---
@@ -104,10 +109,15 @@ var combo_timer := 0.0        # seconds since the last trick
 
 # --- Cowries ---
 var cowries := 0              # shells collected this run
+const COWRIE_VALUE := 10      # points for each shell
 
-var holding := false     # is a finger or Space held down right now?
+# --- Distance and score (the HUD and the results screen both read these) ---
+const PIXELS_PER_METRE := 14.0    # 14 pixels in the game = 1 metre in real life
+var best_x := 0.0             # furthest right we've flown this run
 
-var diving := false     # is the dive button held down right now?
+# --- Controls ---
+var holding := false     # is the pull control (right side / Space / Up) held down?
+var diving := false      # is the dive control (left side / Down) held down?
 var touches := {}        # which finger is on which side: finger number -> "pull" or "dive"
 
 # --- Sounds (the players live under Sounds in player.tscn) ---
@@ -119,6 +129,7 @@ var touches := {}        # which finger is on which side: finger number -> "pull
 @onready var sfx_crash: AudioStreamPlayer = $Sounds/Crash
 @onready var sfx_wind: AudioStreamPlayer = $Sounds/Wind
 @onready var sfx_thud: AudioStreamPlayer = $Sounds/Thud
+
 
 func _physics_process(delta: float) -> void:
 	if crashed:
@@ -142,31 +153,38 @@ func _physics_process(delta: float) -> void:
 		# Fast enough again? Then the suit flies again.
 		if speed > RECOVER_SPEED:
 			stalled = false
-	elif holding:
-		# Holding: tip the nose up. Smaller angle = nose higher.
+	elif looping:
+		# Going round: keep turning, all the way.
 		angle -= PULL * delta
-	elif diving:
-		# Diving: tip the nose down, but never past DIVE_LIMIT.
-		var down_diff := angle_difference(angle, DIVE_LIMIT)
-		angle += clamp(down_diff, -PUSH * delta, PUSH * delta)
 	else:
-		# Not holding: swing the nose back toward the glide (or deep dive) angle,
-		# but only a little each beat, so it feels smooth.
-		var diff := angle_difference(angle, dive_target())
-		angle += clamp(diff, -DROP * delta, DROP * delta)
+		# Aim the nose: up while pulling, down while diving, glide hands-off.
+		var target := DIVE
+		if holding:
+			target = CLIMB_ANGLE
+		elif diving:
+			target = DIVE_LIMIT
+		var diff := angle_difference(angle, target)
+		var turn := diff * (1.0 - exp(-AIM * delta))        # a spring: big gap = fast, small gap = gentle
+		angle += clampf(turn, -MAX_TURN * delta, MAX_TURN * delta)
 
-	# Count how long the button has been let go (back to 0 while holding).
-	if holding:
-		release_time = 0.0
-	else:
-		release_time += delta
+	# --- Loops ---
+	# Only a dive gets you ready to loop. Slow down again and you're not ready any more.
+	if diving and speed > LOOP_SPEED:
+		loop_ready = true
+	elif speed < LOOP_KEEP:
+		loop_ready = false
 
-	# --- Loop detection ---
-	# Add this beat's turn. minf(0, ...) means turning down undoes progress,
-	# but can never count as "negative progress" toward the next loop.
-	loop_turn = minf(0.0, loop_turn + (angle - old_angle))
-	if loop_turn <= -TAU:            # turned a full circle upward!
-		loop_turn += TAU             # start counting the next one
+	if stalled or not holding:
+		looping = false              # let go (or stalled): stop going round
+	elif not looping and loop_ready and angle < 0.0:
+		looping = true               # fast, levelled out and still holding: round we go!
+		loop_turn = 0.0              # start counting from here
+
+	if looping:
+		loop_turn += angle - old_angle
+	if looping and loop_turn <= -TAU:    # turned a full circle upward!
+		looping = false
+		loop_ready = false           # dive again for the next one
 		loops += 1
 		speed = minf(MAX_SPEED, speed + LOOP_BOOST)
 		award("LOOP", LOOP_POINTS)    # multiply, bank and shout
@@ -176,6 +194,9 @@ func _physics_process(delta: float) -> void:
 	combo_timer += delta
 	if combo_timer > COMBO_WINDOW:
 		combo = 0
+
+	# Keep the angle between -180° and 180°, so it never winds up after a loop.
+	angle = wrapf(angle, -PI, PI)
 
 	# How much the nose points down: +1 straight down, -1 straight up, 0 level.
 	var down := sin(angle)
@@ -195,13 +216,25 @@ func _physics_process(delta: float) -> void:
 	# Keep speed between the slowest and fastest allowed.
 	speed = clamp(speed, MIN_SPEED, MAX_SPEED)
 	# Too slow? Stall.
-	if not stalled and speed < STALL_SPEED:
+	if not stalled and not looping and speed < STALL_SPEED:
 		stalled = true
 		sfx_stall.play()
 
 	# Turn the angle into a direction arrow, then make it as long as our speed.
 	var velocity := Vector2(cos(angle), sin(angle)) * speed
 	velocity.y += SINK    # always drift down a little
+	if not holding:
+		velocity.y += GLIDE_FALL    # hands off: come down toward the slope
+
+	# The slower we go, the less the wings hold us up.
+	var slow := maxf(0.0, 1.0 - speed / BEST_SPEED)    # 0 at BEST_SPEED or faster, 1 when stopped
+	velocity.y += SLOW_SINK * slow * slow
+
+	# Downdraft: the higher above the mountain, the harder it pushes us back down.
+	if terrain != null:
+		var height := terrain.floor_at(position.x) - position.y         # how far above the ground
+		var push := clampf((height - DOWNDRAFT_START) / 300.0, 0.0, 1.0) # 0 below 450, full by 750
+		velocity.y += DOWNDRAFT * push
 
 	if stalled:
 		velocity.y += STALL_SINK    # stalled: drop like a stone
@@ -218,6 +251,8 @@ func _physics_process(delta: float) -> void:
 				crash(point.y < terrain.ceil_at(point.x))    # true if we hit a roof
 				return
 
+	best_x = maxf(best_x, position.x)    # only ever goes up, so loops don't shrink it
+
 	# Score points for flying close to the ground.
 	if terrain != null:
 		update_proximity(delta)
@@ -229,13 +264,14 @@ func _physics_process(delta: float) -> void:
 
 	update_wind()
 
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
-		# Phone: left half of the screen pulls up, right half dives.
+		# Phone: left half of the screen dives, right half pulls up.
 		var touch := event as InputEventScreenTouch
 		if touch.pressed:
 			var half := get_viewport().get_visible_rect().size.x / 2.0
-			touches[touch.index] = "pull" if touch.position.x < half else "dive"
+			touches[touch.index] = "dive" if touch.position.x < half else "pull"
 		else:
 			touches.erase(touch.index)                 # that finger lifted off
 		holding = touches.values().has("pull")
@@ -257,10 +293,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if mode == Mode.LEDGE and not crashed and (holding or diving):
 		jump()
 
+
 func crash(hit_roof := false) -> void:
 	if crashed:
 		return                       # already crashing: don't crash twice
 	crashed = true
+	looping = false
+	prox_time = 0.0                  # a close pass that ends in a crash is lost
+	prox_pending = 0.0
 	sfx_crash.play()
 	update_wind()                    # the wind goes quiet
 
@@ -272,7 +312,7 @@ func crash(hit_roof := false) -> void:
 	launch_helmet()
 	speed = 0.0                      # the camera zooms back in, the HUD shows 0 km/h
 
-	await get_tree().create_timer(1.8).timeout    # watch the tumble, then results
+	await get_tree().create_timer(1.2).timeout    # watch the tumble, then results
 	died.emit()
 
 
@@ -282,6 +322,7 @@ func launch_helmet() -> void:
 	helmet.position = position + Vector2(0, -14)
 	helmet.velocity = tumble_velocity * 1.2 + Vector2(60, -320)    # pops up and forward
 	get_parent().add_child.call_deferred(helmet)    # add to Main, not to the player
+
 
 func jump() -> void:
 	mode = Mode.FALL
@@ -343,14 +384,14 @@ func award(trick_name: String, points: int) -> void:
 	sfx_trick.play()
 
 
-# Where the nose settles when you're not holding.
-func dive_target() -> float:
-	if not DEEP_DIVE:
-		return DIVE    # deep dive switched off: always the normal glide
-	# 0 until DIVE_DELAY has passed, then rising to 1 over DIVE_RAMP seconds.
-	var t := (release_time - DIVE_DELAY) / DIVE_RAMP
-	# smoothstep turns that into a gentle S-curve and keeps it between 0 and 1.
-	return lerpf(DIVE, DIVE_MAX, smoothstep(0.0, 1.0, t))
+# How far we've flown, in metres.
+func metres() -> int:
+	return int(best_x / PIXELS_PER_METRE)
+
+
+# The run's score: one point per metre, plus tricks, plus shells.
+func score() -> int:
+	return metres() + trick_points + cowries * COWRIE_VALUE
 
 
 # A cowrie calls this when we fly into it.
@@ -367,6 +408,7 @@ func update_wind() -> void:
 		loud = clampf((speed - 250.0) / 900.0, 0.0, 1.0)    # 0 when slow, 1 near top speed
 	# Sound volume is measured in decibels, so we convert from 0..1.
 	sfx_wind.volume_db = linear_to_db(maxf(loud, 0.001))
+
 
 func tumble(delta: float) -> void:
 	tumble_velocity.y += GRAVITY * delta     # gravity pulls the body down

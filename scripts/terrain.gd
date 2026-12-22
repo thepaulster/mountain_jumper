@@ -27,6 +27,7 @@ const CALM_EASY := 2600.0    # breather length at the start of a run
 const CALM_HARD := 1200.0    # breather length deep into a run
 const HARD_AT := 60000.0     # distance (~4300 m) where breathers reach their shortest
 var need_breather := false   # true after a hazard: the next chunk must be calm
+var hazard_bag: Array[String] = []   # one of each hazard, pulled out in random order
 
 # What ceil_at returns where there is no roof: "very far up".
 const NO_CEILING := -1.0e9
@@ -35,7 +36,7 @@ const NO_CEILING := -1.0e9
 var end_x := 0.0      # the slope starts right at the foot of the cliff...
 var end_y := 620.0    # ...620 pixels below the ledge
 
-# What kind the last piece was, so we never get two caves in a row.
+# What the last hazard was, so we never get the same one twice in a row.
 var last_kind := "open"
 
 # Every piece we have built, oldest first.
@@ -79,22 +80,11 @@ func _physics_process(_delta: float) -> void:
 		chunks.pop_front()             # and from our list
 
 
-# Choose what kind of piece comes next, with its own random numbers.
-func add_random_chunk() -> void:
-	var roll := randf()    # a random number from 0 to 1
-	var kind := "open"
-	if roll < 0.2:
-		kind = "overhang"                                  # 20% chance
-	elif roll < 0.38 and last_kind != "cave":
-		kind = "cave"                                      # 18%, never twice in a row
-	elif roll < 0.58 and last_kind != "islands":
-		kind = "islands"                                   # 20%, never twice in a row
-
+# Build one hazard piece of the given kind, with its own random numbers.
+func add_hazard(kind: String) -> void:
 	match kind:
-		"open":
-			var chunk := add_chunk(kind, randf_range(800, 1400), randf_range(0.5, 0.75), randf_range(15, 35))
-			if randf() < 0.6:
-				cowries_along_floor(chunk, 58.0)    # a line just above the ground: skim it!
+		"spires":
+			add_spires()
 		"overhang":
 			#                             length                  grade                    hills                 gap                   wobble ramp_in ramp_out
 			var chunk := add_chunk(kind, randf_range(750, 1100), randf_range(0.45, 0.62), randf_range(10, 22), randf_range(210, 265), 20.0, 0.28, 0.25)
@@ -203,18 +193,22 @@ func add_chunk(kind: String, length: float, grade: float, hills: float,
 	return chunk    # hand the piece back, so add_islands can use it
 
 
-# Decides what comes next: calm or a hazard.
+# Decides what comes next: calm, or the next hazard from the bag.
 func add_next_chunk() -> void:
 	if end_x < WARMUP or need_breather:
 		add_breather()
 		need_breather = false
-	elif randf() < 0.3:
-		add_spires()                               # 3 times in 10: a spire group
-		need_breather = true                       # spires are a hazard: calm next
-	else:
-		add_random_chunk()                         # your existing hazard picker
-		var kind: String = chunks.back().kind      # what did it just build?
-		need_breather = kind != "open"             # a hazard? then calm next time
+		return
+
+	if hazard_bag.is_empty():
+		hazard_bag = ["spires", "overhang", "cave", "islands"]    # refill: one of each
+		hazard_bag.shuffle()                                      # shake the bag
+		if hazard_bag[0] == last_kind:                            # never the same one twice in a row
+			hazard_bag.push_back(hazard_bag.pop_front())          # move it to the back
+
+	var kind: String = hazard_bag.pop_front()    # take the next one out
+	add_hazard(kind)
+	need_breather = true                         # every hazard is followed by calm
 
 
 # A gentle open slope with a lazy arc of cowries: a reward for surviving.

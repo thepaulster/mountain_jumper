@@ -10,14 +10,14 @@ script = ExtResource("1_r8yp4")
 
 [node name="PauseButton" type="Button" parent="." unique_id=1802806748]
 custom_minimum_size = Vector2(64, 64)
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 24.0
-offset_top = -88.0
-offset_right = 32.0
-offset_bottom = -80.0
-grow_vertical = 0
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -88.0
+offset_top = 16.0
+offset_right = -24.0
+offset_bottom = 80.0
+grow_horizontal = 0
 theme_override_font_sizes/font_size = 28
 text = "II"
 
@@ -66,6 +66,12 @@ custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 theme_override_font_sizes/font_size = 26
 text = "SOUND: ON"
+
+[node name="Lesson" type="Button" parent="Menu/Box/List"]
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+text = "REPLAY LESSON"
 
 [node name="Restart" type="Button" parent="Menu/Box/List" unique_id=1589926983]
 custom_minimum_size = Vector2(0, 64)

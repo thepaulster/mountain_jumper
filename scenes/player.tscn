@@ -3,10 +3,16 @@
 [ext_resource type="Texture2D" uid="uid://bc8p404qw0d87" path="res://icon.svg" id="1_3vyb7"]
 [ext_resource type="Script" uid="uid://bjs8osccfvaol" path="res://scripts/player.gd" id="1_g2els"]
 [ext_resource type="AudioStream" uid="uid://cifumf78e3sji" path="res://assets/sounds/thud.wav" id="3_qhqgy"]
+[ext_resource type="AudioStream" uid="uid://d4bj14d443c8a" path="res://assets/sounds/jump.wav" id="snd_jump"]
+[ext_resource type="AudioStream" uid="uid://caw71qbtt5alc" path="res://assets/sounds/suit.wav" id="snd_suit"]
+[ext_resource type="AudioStream" uid="uid://ify6ssbrsmj7" path="res://assets/sounds/coin.wav" id="snd_coin"]
+[ext_resource type="AudioStream" uid="uid://c5krcu66mgfwb" path="res://assets/sounds/trick.wav" id="snd_trick"]
+[ext_resource type="AudioStream" uid="uid://7q2mo3fjsmbm" path="res://assets/sounds/stall.wav" id="snd_stall"]
+[ext_resource type="AudioStream" uid="uid://cey6jlisxeagu" path="res://assets/sounds/crash.wav" id="snd_crash"]
+[ext_resource type="AudioStream" uid="uid://clvcwaupek01p" path="res://assets/sounds/wind.wav" id="snd_wind"]
 
 [node name="Player" type="Node2D" unique_id=441130122]
 script = ExtResource("1_g2els")
-angle = 0.4
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=1840518407]
 scale = Vector2(0.4, 0.4)
@@ -15,19 +21,26 @@ texture = ExtResource("1_3vyb7")
 [node name="Sounds" type="Node" parent="." unique_id=1938342672]
 
 [node name="Jump" type="AudioStreamPlayer" parent="Sounds" unique_id=462904779]
+stream = ExtResource("snd_jump")
 
 [node name="Suit" type="AudioStreamPlayer" parent="Sounds" unique_id=1826166340]
+stream = ExtResource("snd_suit")
 
 [node name="Coin" type="AudioStreamPlayer" parent="Sounds" unique_id=1579995199]
+stream = ExtResource("snd_coin")
 max_polyphony = 4
 
 [node name="Trick" type="AudioStreamPlayer" parent="Sounds" unique_id=24816699]
+stream = ExtResource("snd_trick")
 
 [node name="Stall" type="AudioStreamPlayer" parent="Sounds" unique_id=1645051207]
+stream = ExtResource("snd_stall")
 
 [node name="Crash" type="AudioStreamPlayer" parent="Sounds" unique_id=217158474]
+stream = ExtResource("snd_crash")
 
 [node name="Wind" type="AudioStreamPlayer" parent="Sounds" unique_id=118654446]
+stream = ExtResource("snd_wind")
 volume_db = -80.0
 autoplay = true
 

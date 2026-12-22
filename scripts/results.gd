@@ -1,20 +1,20 @@
 extends CanvasLayer
 
-const PIXELS_PER_METRE := 14.0
-const COWRIE_VALUE := 10                 # NEW: each cowrie is worth 10 points
-
 @export var player: Player
 
-@onready var dim: ColorRect = $Dim                      # NEW
-@onready var box: PanelContainer = $Box                 # NEW
+@onready var dim: ColorRect = $Dim
+@onready var box: PanelContainer = $Box
 @onready var title_label: Label = $Box/List/Title
 @onready var distance_label: Label = $Box/List/Distance
 @onready var tricks_label: Label = $Box/List/Tricks
 @onready var cowries_label: Label = $Box/List/Cowries
-@onready var total_label: Label = $Box/List/Total       # NEW
+@onready var total_label: Label = $Box/List/Total
 @onready var best_label: Label = $Box/List/Best
 @onready var fly_again: Button = $Box/List/FlyAgain
 @onready var tick: AudioStreamPlayer = $Tick
+
+var counting := false      # are the numbers counting up right now?
+var skip := false          # did the player tap to skip the counting?
 
 
 func _ready() -> void:
@@ -26,12 +26,18 @@ func _ready() -> void:
 	fly_again.pressed.connect(restart)
 
 
+# A tap (or any key) while the numbers count up skips straight to the end.
+func _input(event: InputEvent) -> void:
+	if counting and event.is_pressed() and not event.is_echo():
+		skip = true
+		get_viewport().set_input_as_handled()    # this tap only skips, it doesn't press anything
+
+
 func show_results() -> void:
 	# 1. Work out the numbers (but don't show them yet)
-	var metres := int(player.position.x / PIXELS_PER_METRE)
+	var metres := player.metres()
 	var tricks := int(player.trick_points)
-	var cowrie_points := player.cowries * COWRIE_VALUE
-	var total := metres + tricks + cowrie_points
+	var total := player.score()
 
 	if metres > SaveData.best_distance:
 		SaveData.best_distance = metres
@@ -42,9 +48,11 @@ func show_results() -> void:
 	# Every line starts at zero
 	distance_label.text = "Distance  0 m"
 	tricks_label.text = "Tricks  0"
-	cowries_label.text = "Cowries  0  × %d" % COWRIE_VALUE
+	cowries_label.text = "Cowries  0  × %d" % Player.COWRIE_VALUE
 	total_label.text = "SCORE  0"
 	fly_again.disabled = true            # wait until the tally finishes
+	skip = false
+	counting = true
 
 	# 2. Slide the card in
 	dim.modulate.a = 0.0
@@ -61,13 +69,14 @@ func show_results() -> void:
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	await tween.finished                 # wait for the card to land
 
-	# 3. Count each line up, one after another (NEW)
-	await count_up(distance_label, "Distance  %d m", metres, 0.6)
-	await count_up(tricks_label, "Tricks  %d", tricks, 0.5)
-	await count_up(cowries_label, "Cowries  %d  × " + str(COWRIE_VALUE), player.cowries, 0.4)
-	await count_up(total_label, "SCORE  %d", total, 0.8)
+	# 3. Count each line up, one after another
+	await count_up(distance_label, "Distance  %d m", metres, 0.35)
+	await count_up(tricks_label, "Tricks  %d", tricks, 0.3)
+	await count_up(cowries_label, "Cowries  %d  × " + str(Player.COWRIE_VALUE), player.cowries, 0.25)
+	await count_up(total_label, "SCORE  %d", total, 0.45)
 
 	# 4. Now the button works
+	counting = false
 	fly_again.disabled = false
 	fly_again.grab_focus()
 
@@ -82,7 +91,7 @@ func count_up(label: Label, format: String, target: int, duration: float) -> voi
 		return
 	var time := 0.0
 	var next_tick := 0.0
-	while time < duration:
+	while time < duration and not skip:
 		time += get_process_delta_time()
 		var shown := int(target * minf(time / duration, 1.0))
 		label.text = format % shown

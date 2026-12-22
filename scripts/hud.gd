@@ -5,15 +5,8 @@ extends CanvasLayer
 # The eagle, so we can warn about it. Plug it in from the Inspector.
 @export var eagle: Eagle
 
-# 14 pixels in the game = 1 metre in real life.
-const PIXELS_PER_METRE := 14.0
-
 # How long a trick message stays on screen (seconds).
 const TRICK_SHOW_TIME := 1.5
-
-# Furthest we've got this run. Only ever goes up,
-# so looping backwards doesn't make the number shrink.
-var distance := 0.0
 
 # Counts down while a trick message is showing.
 var trick_timer := 0.0
@@ -44,27 +37,24 @@ func _process(delta: float) -> void:
 	if player == null:
 		return
 
-	# Distance: how far right of the ledge we are, in metres.
-	var metres := player.position.x / PIXELS_PER_METRE
-	distance = maxf(distance, metres)
-	distance_label.text = "%d m" % int(distance)
+	# Distance: how far right of the ledge we've got, in metres.
+	distance_label.text = "%d m" % player.metres()
 
 	# Speed: only while actually flying. Standing, falling or crashed shows 0.
 	var kmh := 0
 	if player.mode == Player.Mode.FLY and not player.crashed:
-		kmh = int(player.speed / PIXELS_PER_METRE * 3.6)
+		kmh = int(player.speed / Player.PIXELS_PER_METRE * 3.6)
 	speed_label.text = "%d km/h" % kmh
 
-	# Score: one point per metre, plus banked points, plus whatever is pending right now.
-	var score := int(distance) + player.trick_points + int(player.prox_pending)
-	score_label.text = "%d pts" % score
+	# Score: the same number the results screen shows.
+	score_label.text = "%d pts" % player.score()
 
 	cowrie_label.text = "%d cowries" % player.cowries
 
 
 	# Warn while the eagle is hunting, with how far away it is.
 	if eagle != null and eagle.state == Eagle.State.HUNT:
-		var eagle_m := int(eagle.global_position.distance_to(player.global_position) / PIXELS_PER_METRE)
+		var eagle_m := int(eagle.global_position.distance_to(player.global_position) / Player.PIXELS_PER_METRE)
 		eagle_label.text = "CROWNED EAGLE  %d m  ·  hug the rock, or lose it in a cave" % eagle_m
 	else:
 		eagle_label.text = ""
@@ -99,6 +89,8 @@ func show_trick(trick_name: String, points: int) -> void:
 	trick_timer = TRICK_SHOW_TIME
 
 func show_zones() -> void:
+	if not SaveData.tutorial_done:
+		return    # the guided first flight shows the sides instead
 	zones.show()
 	zones.modulate.a = 1.0
 	var tween := create_tween()

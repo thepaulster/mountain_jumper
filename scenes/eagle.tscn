@@ -1,8 +1,10 @@
 [gd_scene format=3 uid="uid://7dvo30mamyv4"]
 
 [ext_resource type="Script" uid="uid://b64iqekurakbc" path="res://scripts/eagle.gd" id="1_2vgvb"]
+[ext_resource type="AudioStream" uid="uid://csjqus303mme0" path="res://assets/sounds/eagle.wav" id="snd_eagle"]
 
 [node name="Eagle" type="Node2D" unique_id=1503709691]
 script = ExtResource("1_2vgvb")
 
 [node name="Screech" type="AudioStreamPlayer2D" parent="." unique_id=263569556]
+stream = ExtResource("snd_eagle")

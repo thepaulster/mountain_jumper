@@ -21,7 +21,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = -462.0
 offset_top = 24.0
-offset_right = 20.0
+offset_right = -24.0
 offset_bottom = -24.0
 grow_horizontal = 0
 grow_vertical = 2
@@ -37,7 +37,7 @@ layout_mode = 2
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 8
 theme_override_fonts/font = ExtResource("1_tx5wa")
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 18
 text = "WINGSUIT"
 horizontal_alignment = 1
 
@@ -54,7 +54,7 @@ horizontal_alignment = 1
 layout_mode = 2
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 5
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 24
 text = "Best  flight 0 m"
 horizontal_alignment = 1
 
@@ -86,9 +86,10 @@ text = "GEAR"
 layout_mode = 2
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 5
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 20
 text = "TAP  ·  leap off the ledge
-HOLD LEFT  ·  pull up (hold at speed to loop)
-HOLD RIGHT  ·  dive to gain speed
-FLY CLOSE  ·  skim rock for points"
+HOLD RIGHT  ·  pull up
+HOLD LEFT  ·  dive to gain speed
+FLY CLOSE  ·  skim rock for points
+LOOP  ·  dive fast, then keep holding right"
 horizontal_alignment = 1

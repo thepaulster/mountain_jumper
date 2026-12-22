@@ -15,31 +15,6 @@ grow_vertical = 2
 mouse_filter = 2
 theme_override_constants/separation = 0
 
-[node name="PullZone" type="ColorRect" parent="Zones" unique_id=1879431405]
-layout_mode = 2
-size_flags_horizontal = 3
-color = Color(0.5019608, 0.8, 1, 0.09803922)
-
-[node name="PullLabel" type="Label" parent="Zones/PullZone" unique_id=1282794851]
-layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -20.0
-offset_top = -10.0
-offset_right = 20.0
-offset_bottom = 10.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
-theme_override_constants/shadow_outline_size = 6
-theme_override_fonts/font = ExtResource("2_oo0fn")
-theme_override_font_sizes/font_size = 34
-text = "HOLD ↵ PULL UP"
-horizontal_alignment = 1
-
 [node name="DiveZone" type="ColorRect" parent="Zones" unique_id=377054070]
 layout_mode = 2
 size_flags_horizontal = 3
@@ -63,7 +38,33 @@ theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/shadow_outline_size = 6
 theme_override_fonts/font = ExtResource("2_oo0fn")
 theme_override_font_sizes/font_size = 34
-text = "HOLD ↵ DIVE"
+text = "HOLD · DIVE"
+horizontal_alignment = 1
+
+[node name="PullZone" type="ColorRect" parent="Zones" unique_id=1879431405]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+color = Color(0.5019608, 0.8, 1, 0.09803922)
+
+[node name="PullLabel" type="Label" parent="Zones/PullZone" unique_id=1282794851]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -20.0
+offset_top = -10.0
+offset_right = 20.0
+offset_bottom = 10.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/shadow_outline_size = 6
+theme_override_fonts/font = ExtResource("2_oo0fn")
+theme_override_font_sizes/font_size = 34
+text = "HOLD · PULL UP"
 horizontal_alignment = 1
 
 [node name="Distance" type="Label" parent="." unique_id=1197968829]
@@ -136,9 +137,9 @@ theme_override_font_sizes/font_size = 30
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -324.0
+offset_left = -408.0
 offset_top = 16.0
-offset_right = -24.0
+offset_right = -108.0
 offset_bottom = 36.0
 grow_horizontal = 0
 theme_override_colors/font_color = Color(0.9529412, 0.90588236, 0.78431374, 1)
