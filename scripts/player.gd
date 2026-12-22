@@ -18,6 +18,8 @@ signal jumped
 # Angles in radians: 0 = level, negative = nose up, positive = nose down.
 const CLIMB_ANGLE := -0.35  # hold right: aim about 20° up
 const DIVE := 0.42          # hands off: the normal glide, about 24° down
+const FULL_CLIMB := 600.0   # this fast or faster: holding climbs fully
+const SLOW_HOLD := 300.0    # this slow: holding just glides, until you have speed again
 const DIVE_LIMIT := 1.3     # hold left: aim about 75° down
 const AIM := 4.0            # how eagerly the nose swings toward its aim (bigger = snappier)
 const MAX_TURN := 3.2       # the fastest the nose can ever swing (radians per second)
@@ -160,7 +162,8 @@ func _physics_process(delta: float) -> void:
 		# Aim the nose: up while pulling, down while diving, glide hands-off.
 		var target := DIVE
 		if holding:
-			target = CLIMB_ANGLE
+			# Getting slow? Ease the nose back down by itself, so holding never stalls.
+			target = lerpf(DIVE, CLIMB_ANGLE, smoothstep(SLOW_HOLD, FULL_CLIMB, speed))
 		elif diving:
 			target = DIVE_LIMIT
 		var diff := angle_difference(angle, target)
@@ -278,6 +281,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		diving = touches.values().has("dive")
 	elif event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION:
 		return                                         # a pretend click made from a touch: already handled above
+	elif event is InputEventMouseButton:
+		# Computer: the left mouse button works like a finger, so the side matters too.
+		var click := event as InputEventMouseButton
+		if click.button_index != MOUSE_BUTTON_LEFT:
+			return
+		if click.pressed:
+			var half := get_viewport().get_visible_rect().size.x / 2.0
+			touches["mouse"] = "dive" if click.position.x < half else "pull"
+		else:
+			touches.erase("mouse")
+		holding = touches.values().has("pull")
+		diving = touches.values().has("dive")
 	elif event.is_action_pressed("pull"):
 		holding = true
 	elif event.is_action_released("pull"):
