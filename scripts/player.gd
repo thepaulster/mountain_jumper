@@ -20,6 +20,8 @@ const CLIMB_ANGLE := -0.35  # hold right: aim about 20° up
 const DIVE := 0.42          # hands off: the normal glide, about 24° down
 const FULL_CLIMB := 600.0   # this fast or faster: holding climbs fully
 const SLOW_HOLD := 300.0    # this slow: holding just glides, until you have speed again
+const HOLD_LOOK := -0.2     # while holding, the nose never looks lower than this (about 11° up)
+var hold_look := 0.0        # how much we're showing that (0 = not at all, 1 = fully)
 const DIVE_LIMIT := 1.3     # hold left: aim about 75° down
 const AIM := 4.0            # how eagerly the nose swings toward its aim (bigger = snappier)
 const MAX_TURN := 3.2       # the fastest the nose can ever swing (radians per second)
@@ -47,8 +49,24 @@ const SINK := 40.0
 # Not pulling up? Then you fall a bit more, so you always come down to the mountain.
 const GLIDE_FALL := 60.0     # bigger = you come down sooner
 # Wings need speed to hold you up. Slower than BEST_SPEED, you sink extra.
-const BEST_SPEED := 550.0    # at this speed or faster, the wings work fully
-const SLOW_SINK := 900.0     # extra sinking (px/s) if you were almost stopped
+const BEST_SPEED := 600.0    # at this speed or faster, the wings work fully
+const SLOW_SINK := 1300.0    # extra sinking (px/s) if you were almost stopped. Bigger = holding too long drops you sooner
+# --- Pace: how fast the whole flight runs ---
+# This speeds up everything together, so the controls keep the same feel.
+const PACE_START := 1.2      # 1.0 = the old speed, 1.2 = 20% faster
+const PACE_TOP := 1.45       # the fastest it ever gets
+const PACE_TOP_AT := 45000.0 # how far (px) before it reaches PACE_TOP (~3200 m)
+var pace := 1.0
+# --- Lift: every new pull uses some up. Stops people floating along by tapping. ---
+const PULL_COST := 0.12      # how much one tap uses (1.0 = a full tank)
+const LIFT_BACK := 0.12      # how much comes back per second in a glide
+const LIFT_DIVE := 1.5       # how much comes back per second in a dive
+const EMPTY_FALL := 40.0     # extra sinking (px/s) when the tank is empty
+const DIVE_ROOM := 220.0     # only suggest a dive when we're at least this high (px)
+const TIRED_AT := 0.5        # below half a tank, pulling starts to get weaker
+var lift := 1.0              # the tank: 1 = full, 0 = empty
+var was_holding := false     # were we holding last beat? (to spot a new tap)
+
 # Too high above the mountain? A downdraft pushes you back toward the action.
 const DOWNDRAFT_START := 450.0   # height above the ground (px) where it begins
 const DOWNDRAFT := 250.0         # how hard it pushes down at full strength (px/s)
@@ -144,9 +162,26 @@ func _physics_process(delta: float) -> void:
 
 	var old_angle := angle    # so we can see how much we turned this beat
 
+	# Speed the flight up. (Real seconds are kept for the combo and close-pass timers.)
+	var real_delta := delta
+	var pace_goal := 1.0      # the guided first flight stays at the calm speed
+	if SaveData.tutorial_done:
+		pace_goal = lerpf(PACE_START, PACE_TOP, clampf(position.x / PACE_TOP_AT, 0.0, 1.0))
+	pace = move_toward(pace, pace_goal, 0.3 * delta)
+	delta *= pace
+
 	if mode == Mode.FALL:
 		free_fall(delta)
 		return    # falling: skip the flying code too
+
+	# --- Lift ---
+	if holding and not was_holding:
+		lift -= PULL_COST                    # a new tap uses some up
+	was_holding = holding
+	if not holding:
+		lift += (LIFT_DIVE if diving else LIFT_BACK) * delta
+	lift = clampf(lift, 0.0, 1.0)
+	var strength := smoothstep(0.0, TIRED_AT, lift)    # 1 = pulls fully, 0 = no pull left
 
 	if stalled:
 		# Stalled: you can't steer. The nose falls toward STALL_NOSE by itself.
@@ -163,7 +198,7 @@ func _physics_process(delta: float) -> void:
 		var target := DIVE
 		if holding:
 			# Getting slow? Ease the nose back down by itself, so holding never stalls.
-			target = lerpf(DIVE, CLIMB_ANGLE, smoothstep(SLOW_HOLD, FULL_CLIMB, speed))
+			target = lerpf(DIVE, CLIMB_ANGLE, smoothstep(SLOW_HOLD, FULL_CLIMB, speed) * strength)
 		elif diving:
 			target = DIVE_LIMIT
 		var diff := angle_difference(angle, target)
@@ -194,7 +229,7 @@ func _physics_process(delta: float) -> void:
 
 	# --- Combo timer ---
 	# Too long without a trick? The combo is lost.
-	combo_timer += delta
+	combo_timer += real_delta
 	if combo_timer > COMBO_WINDOW:
 		combo = 0
 
@@ -232,6 +267,7 @@ func _physics_process(delta: float) -> void:
 	# The slower we go, the less the wings hold us up.
 	var slow := maxf(0.0, 1.0 - speed / BEST_SPEED)    # 0 at BEST_SPEED or faster, 1 when stopped
 	velocity.y += SLOW_SINK * slow * slow
+	velocity.y += EMPTY_FALL * (1.0 - strength)        # out of lift: sink until you dive
 
 	# Downdraft: the higher above the mountain, the harder it pushes us back down.
 	if terrain != null:
@@ -258,9 +294,12 @@ func _physics_process(delta: float) -> void:
 
 	# Score points for flying close to the ground.
 	if terrain != null:
-		update_proximity(delta)
-	# Point the icon the way we are flying.
-	rotation = angle
+		update_proximity(real_delta)
+	# Point the icon the way we are flying. While you hold, the nose keeps LOOKING up,
+	# even when you're too slow to climb: you mush down until you dive for speed.
+	var look_up := holding and not looping and not stalled and angle > HOLD_LOOK
+	hold_look = move_toward(hold_look, 1.0 if look_up else 0.0, 5.0 * delta)
+	rotation = lerp_angle(angle, minf(angle, HOLD_LOOK), hold_look)
 
 	# Turn red while stalled so we can see it (just for testing).
 	modulate = Color(1, 0.4, 0.4) if stalled else Color.WHITE
@@ -407,6 +446,15 @@ func metres() -> int:
 # The run's score: one point per metre, plus tricks, plus shells.
 func score() -> int:
 	return metres() + trick_points + cowries * COWRIE_VALUE
+
+
+# Should the HUD tell the player to dive? (Out of lift, or holding while too slow.)
+func needs_dive() -> bool:
+	if mode != Mode.FLY or crashed or diving:
+		return false
+	if terrain == null or terrain.floor_at(position.x) - position.y < DIVE_ROOM:
+		return false    # too close to the ground: a dive would crash us
+	return lift < TIRED_AT or (holding and speed < 440.0)
 
 
 # A cowrie calls this when we fly into it.

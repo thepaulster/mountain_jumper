@@ -43,7 +43,7 @@ func _process(delta: float) -> void:
 	# Speed: only while actually flying. Standing, falling or crashed shows 0.
 	var kmh := 0
 	if player.mode == Player.Mode.FLY and not player.crashed:
-		kmh = int(player.speed / Player.PIXELS_PER_METRE * 3.6)
+		kmh = int(player.speed * player.pace / Player.PIXELS_PER_METRE * 3.6)
 	speed_label.text = "%d km/h" % kmh
 
 	# Score: the same number the results screen shows.
@@ -56,6 +56,8 @@ func _process(delta: float) -> void:
 	if eagle != null and eagle.state == Eagle.State.HUNT:
 		var eagle_m := int(eagle.global_position.distance_to(player.global_position) / Player.PIXELS_PER_METRE)
 		eagle_label.text = "CROWNED EAGLE  %d m  ·  hug the rock, or lose it in a cave" % eagle_m
+	elif player.needs_dive() and SaveData.tutorial_done:
+		eagle_label.text = "DIVE TO GET YOUR SPEED BACK"
 	else:
 		eagle_label.text = ""
 

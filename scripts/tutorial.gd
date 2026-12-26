@@ -82,7 +82,10 @@ func _process(delta: float) -> void:
 
 # Nobody should crash while they're still learning: hold them just above the ground.
 func _physics_process(_delta: float) -> void:
-	if running and step >= 0 and not player.crashed and height() < SAFE:
+	if not running or step < 0 or player.crashed:
+		return
+	player.lift = 1.0                       # and don't let lots of taps tire them out
+	if height() < SAFE:
 		player.position.y = terrain.floor_at(player.position.x) - SAFE
 
 

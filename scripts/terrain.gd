@@ -8,7 +8,7 @@ class_name Terrain
 const STEP := 16.0
 
 # Build this far ahead of the flyer, and throw away pieces this far behind.
-const BUILD_AHEAD := 2500.0
+const BUILD_AHEAD := 3500.0
 const KEEP_BEHIND := 1500.0
 
 # Colours for now. Later your Inkscape textures replace these.
@@ -22,12 +22,19 @@ const ISLAND_TOP_COLOR := Color(0.45, 0.75, 0.5)    # mossy green top
 const SPIRE_COLOR := Color(0.33, 0.27, 0.3)         # dark needle rock
 const VINE_COLOR := Color(0.3, 0.55, 0.35)          # hanging vines (just decoration)
 # --- Pacing: calm stretches between hazards ---
-const WARMUP := 6000.0       # the first 6000 px (~430 m) of a run are calm
-const CALM_EASY := 2600.0    # breather length at the start of a run
-const CALM_HARD := 1200.0    # breather length deep into a run
-const HARD_AT := 60000.0     # distance (~4300 m) where breathers reach their shortest
-var need_breather := false   # true after a hazard: the next chunk must be calm
-var hazard_bag: Array[String] = []   # one of each hazard, pulled out in random order
+const WARMUP := 2500.0       # the first 2500 px (~180 m) of a run are calm
+const WARMUP_LESSON := 7000.0 # ...longer on the guided first flight
+const CALM_EASY := 1300.0    # breather length at the start of a run
+const CALM_HARD := 600.0     # breather length deep into a run
+const HARD_AT := 45000.0     # distance (~3200 m) where the run is at its hardest
+var need_breather := false   # true when the next chunk must be calm
+var in_a_row := 0            # hazards since the last breather
+
+# --- Tunnels (drops, winding caves, teeth) ---
+const BEND := 300.0          # how gently a tunnel bends (bigger = gentler)
+const MOUTH := 750.0         # how long the roof takes to close in at the start and open at the end
+const TUNNELS := ["cave", "drop", "winding", "teeth", "split"]    # these get a dark back wall
+var hazard_bag: Array[String] = ["split", "drop", "winding"]    # every run starts with these three, then random order
 
 # What ceil_at returns where there is no roof: "very far up".
 const NO_CEILING := -1.0e9
@@ -97,7 +104,179 @@ func add_hazard(kind: String) -> void:
 			var chunk := add_chunk(kind, randf_range(1200, 1700), randf_range(0.45, 0.6), randf_range(10, 20))
 			add_islands(chunk)                         # (islands place their own cowries)
 
+		"drop":
+			add_drop()
+		"winding":
+			add_winding()
+		"teeth":
+			add_teeth()
+		"gates":
+			add_gates()
+		"split":
+			add_split()
+
 	last_kind = kind
+
+
+# How far into the run are we? 0 at the start, 1 at its hardest.
+func hardness() -> float:
+	return clampf(end_x / HARD_AT, 0.0, 1.0)
+
+
+# A tunnel built around a flight path: first we choose the path, then we put the
+# floor under it and the roof over it. So there is always a way through.
+# legs = a list of [length, steepness]. Steepness: 0.5 = glide, 1.5 or more = dive!
+# room = how wide the tunnel is.
+func add_tunnel(kind: String, legs: Array, room: float) -> Dictionary:
+	var heights := PackedFloat32Array()
+	var ceilings := PackedFloat32Array()
+	var grade := 0.5
+	var path := end_y - room * sqrt(1.0 + grade * grade) / 2.0    # the middle of the tunnel
+
+	var total := 0
+	for leg in legs:
+		total += int(leg[0] / STEP)
+
+	var i := 0
+	for leg in legs:
+		for n in int(leg[0] / STEP):
+			var half := room * sqrt(1.0 + grade * grade) / 2.0    # steep tunnels need more height
+			var rough := 6.0 * sin(i * 0.9) + 4.0 * sin(i * 2.3)  # rocky edges
+			if i == 0:
+				rough = 0.0
+			heights.append(path + half + rough)
+			var from_end := minf(i, total - i) * STEP             # distance to the nearest mouth
+			var open := 1.0 - smoothstep(0.0, MOUTH, from_end)    # 1 at the mouths, 0 inside
+			ceilings.append(path - half + rough - 1500.0 * open)
+			grade = move_toward(grade, leg[1], STEP / BEND)
+			path += grade * STEP
+			i += 1
+	heights.append(path + room * sqrt(1.0 + grade * grade) / 2.0)
+	ceilings.append(heights[i] - 1700.0)
+	return build_chunk(kind, heights, ceilings)
+
+
+# The mountain falls away under you and a roof closes in: dive or hit the rock!
+func add_drop() -> void:
+	var d := hardness()
+	var steep := lerpf(1.3, 1.9, d) * randf_range(0.9, 1.1)
+	var chunk := add_tunnel("drop", [
+		[800.0, 0.45],                                # the edge
+		[randf_range(450.0, 600.0) + 150.0 * d, steep],  # the fall
+		[900.0, 0.35],                                # pull out!
+	], lerpf(310.0, 250.0, d))
+	cowries_in_gap(chunk, 0.3, 0.75, 75.0)            # the shells show the line to fly
+
+
+# A cave that keeps bending: dive, level out, dive again.
+func add_winding() -> void:
+	var d := hardness()
+	var legs := [[800.0, 0.5]]
+	for n in 2 + int(d * 2.0):                        # 2 bends early, up to 4 later
+		legs.append([randf_range(330.0, 420.0), lerpf(1.0, 1.3, d)])    # down...
+		legs.append([randf_range(380.0, 480.0), 0.2])                   # ...and level
+	legs.append([600.0, 0.5])
+	var chunk := add_tunnel("winding", legs, lerpf(300.0, 245.0, d))
+	cowries_in_gap(chunk, 0.18, 0.85, 95.0)
+
+
+# A tunnel with rock teeth from the floor and the roof, one after the other.
+func add_teeth() -> void:
+	var d := hardness()
+	var count := 3 + int(d * 3.0)                     # 3 teeth early, up to 6 later
+	var spacing := lerpf(580.0, 500.0, d)
+	var chunk := add_tunnel("teeth", [[1500.0 + count * spacing, 0.5]], 350.0)
+	var from_roof := randf() < 0.5
+	for i in count:
+		var x: float = chunk.start_x + 850.0 + i * spacing
+		var tall := lerpf(125.0, 165.0, d) * randf_range(0.9, 1.1)
+		if from_roof:
+			var tooth := make_hanging(x, 85.0, ceil_at(x) + tall, tall)
+			tooth[0].y = ceil_at(tooth[0].x) - 6.0    # tuck the top corners into the sloping roof
+			tooth[7].y = ceil_at(tooth[7].x) - 6.0
+			tooth[1].y = maxf(tooth[1].y, tooth[0].y + 15.0)
+			tooth[6].y = maxf(tooth[6].y, tooth[7].y + 15.0)
+			add_rock(chunk, tooth)
+			add_cowrie(chunk, Vector2(x, (ceil_at(x) + tall + floor_at(x)) / 2.0))
+		else:
+			add_rock(chunk, make_spire(x, 85.0, tall))
+			add_cowrie(chunk, Vector2(x, (floor_at(x) - tall + ceil_at(x)) / 2.0))
+		from_roof = not from_roof
+
+
+# One cave that splits in two around a long rock. High road: easy, few shells.
+# Low road: tighter, full of shells. The player chooses!
+func add_split() -> void:
+	var d := hardness()
+	var rock_long := randf_range(900.0, 1300.0)
+	var chunk := add_tunnel("split", [
+		[1000.0, 0.45], [rock_long * 0.5, 0.75], [rock_long * 0.5, 0.35], [900.0, 0.5],
+	], lerpf(620.0, 540.0, d))
+
+	# The rock in the middle: thin at both ends, fat in the middle.
+	var from: float = chunk.start_x + 900.0
+	var top := PackedVector2Array()
+	var bottom := PackedVector2Array()
+	for k in 21:
+		var t := k / 20.0                             # 0 = its nose, 1 = its tail
+		var x := from + t * rock_long
+		var room := floor_at(x) - ceil_at(x)
+		var thick := 130.0 * pow(sin(t * PI), 0.6)
+		var middle := ceil_at(x) + room * 0.53        # a bit low, so the low road is tighter
+		top.append(Vector2(x, middle - thick / 2.0 - 1.0))
+		bottom.append(Vector2(x, middle + thick / 2.0 + 1.0 + (8.0 * sin(k * 2.1) if k > 0 and k < 20 else 0.0)))
+		if k > 1 and k < 19:
+			add_cowrie(chunk, Vector2(x, (floor_at(x) + middle + thick / 2.0) / 2.0))        # low road
+			if k % 5 == 0:
+				add_cowrie(chunk, Vector2(x, (ceil_at(x) + middle - thick / 2.0) / 2.0))    # high road
+	bottom.reverse()
+	var shape := top.duplicate()
+	shape.append_array(bottom)
+	var rock := add_shape(chunk.node, shape, SPIRE_COLOR)
+	add_edge(rock, top, EDGE_COLOR)
+	chunk.islands.append(shape)
+
+
+# Rock gates on an open slope: each has one hole, at a different height. Find it!
+func add_gates() -> void:
+	var d := hardness()
+	var count := 3 + int(d * 2.0)
+	var spacing := lerpf(740.0, 640.0, d)
+	var hole := lerpf(250.0, 205.0, d)                # how big the hole is
+	var chunk := add_chunk("gates", 900.0 + count * spacing, 0.55, 5.0)
+	var low := randf() < 0.5
+	for i in count:
+		var x: float = chunk.start_x + 700.0 + i * spacing
+		var middle := randf_range(150.0, 180.0) if low else randf_range(290.0, 340.0)    # height of the hole
+		var ground := floor_at(x)
+		if middle - hole / 2.0 > 40.0:
+			add_rock(chunk, make_spire(x, 80.0, middle - hole / 2.0))
+		add_rock(chunk, make_hanging(x, 110.0, ground - middle - hole / 2.0, 1500.0))
+		for k in range(-1, 2):
+			add_cowrie(chunk, Vector2(x + k * 45.0, ground - middle + k * 22.0))
+		low = not low
+
+
+# Draw a rock and remember it, so the flyer can hit it (and skim it for points).
+func add_rock(chunk: Dictionary, shape: PackedVector2Array) -> void:
+	var rock := add_shape(chunk.node, shape, SPIRE_COLOR)
+	add_edge(rock, shape.slice(0, 5), EDGE_COLOR)
+	chunk.islands.append(shape)
+
+
+# A rock hanging down, with its tip at height "tip" (y). "tall" = how far up it goes.
+func make_hanging(x: float, width: float, tip: float, tall: float) -> PackedVector2Array:
+	var half := width / 2.0
+	return PackedVector2Array([
+		Vector2(x - half, tip - tall),
+		Vector2(x - half * 0.9, tip - minf(tall * 0.6, 130.0)),
+		Vector2(x - half * 0.5, tip - 45.0),
+		Vector2(x - 5.0, tip),
+		Vector2(x + 6.0, tip - 6.0),
+		Vector2(x + half * 0.55, tip - 55.0),
+		Vector2(x + half * 0.9, tip - minf(tall * 0.6, 140.0)),
+		Vector2(x + half, tip - tall),
+	])
 
 
 # Build one piece of mountain.
@@ -142,7 +321,14 @@ func add_chunk(kind: String, length: float, grade: float, hills: float,
 				g = gap + wobble * (0.5 + 0.5 * sin(i * STEP / roof_wave * TAU + roof_shift))
 			ceilings.append(heights[i] - g)    # the roof is "gap" pixels above the floor
 
-	# ---------- drawing ----------
+	return build_chunk(kind, heights, ceilings)
+
+
+# Draw a piece from its floor heights and roof heights (empty = no roof), and remember it.
+func build_chunk(kind: String, heights: PackedFloat32Array, ceilings: PackedFloat32Array) -> Dictionary:
+	var count := heights.size() - 1
+	var has_roof := not ceilings.is_empty()
+
 	# One container node per piece, so everything in it can be deleted together.
 	var node := Node2D.new()
 	add_child(node)
@@ -152,11 +338,11 @@ func add_chunk(kind: String, length: float, grade: float, hills: float,
 	var roof_line := PackedVector2Array()
 	for i in count + 1:
 		floor_line.append(Vector2(end_x + i * STEP, heights[i]))
-		if gap > 0.0:
+		if has_roof:
 			roof_line.append(Vector2(end_x + i * STEP, ceilings[i]))
 
 	# Caves get a dark back wall between roof and floor. Drawn first, so it sits behind.
-	if kind == "cave":
+	if kind in TUNNELS:
 		var back_shape := roof_line.duplicate()
 		var floor_backwards := floor_line.duplicate()
 		floor_backwards.reverse()
@@ -171,7 +357,7 @@ func add_chunk(kind: String, length: float, grade: float, hills: float,
 	add_edge(floor_poly, floor_line, EDGE_COLOR)
 
 	# The roof: roof line, then up high and back.
-	if gap > 0.0:
+	if has_roof:
 		var highest := ceilings[0]
 		for c in ceilings:
 			highest = minf(highest, c)    # smallest y = highest point
@@ -195,20 +381,25 @@ func add_chunk(kind: String, length: float, grade: float, hills: float,
 
 # Decides what comes next: calm, or the next hazard from the bag.
 func add_next_chunk() -> void:
-	if end_x < WARMUP or need_breather:
+	var warmup := WARMUP if SaveData.tutorial_done else WARMUP_LESSON
+	if end_x < warmup or need_breather:
 		add_breather()
 		need_breather = false
+		in_a_row = 0
 		return
 
 	if hazard_bag.is_empty():
-		hazard_bag = ["spires", "overhang", "cave", "islands"]    # refill: one of each
+		hazard_bag = ["drop", "winding", "split", "teeth", "gates", "drop", "spires", "overhang", "cave", "islands"]    # refill (drops twice!)
 		hazard_bag.shuffle()                                      # shake the bag
-		if hazard_bag[0] == last_kind:                            # never the same one twice in a row
-			hazard_bag.push_back(hazard_bag.pop_front())          # move it to the back
 
+	if hazard_bag[0] == last_kind and hazard_bag.size() > 1:    # never the same one twice in a row
+		hazard_bag.push_back(hazard_bag.pop_front())            # move it to the back
 	var kind: String = hazard_bag.pop_front()    # take the next one out
 	add_hazard(kind)
-	need_breather = true                         # every hazard is followed by calm
+
+	# Early on: calm after every hazard. Later: two, then three hazards back to back.
+	in_a_row += 1
+	need_breather = in_a_row >= 1 + int(hardness() * 2.99)
 
 
 # A gentle open slope with a lazy arc of cowries: a reward for surviving.
@@ -305,7 +496,7 @@ func ceil_at(x: float) -> float:
 # Is this x deep inside a cave? (Not the open mouth at each end.)
 func is_in_cave(x: float) -> bool:
 	var chunk = chunk_at(x)
-	if chunk == null or chunk.kind != "cave":
+	if chunk == null or not chunk.kind in TUNNELS:
 		return false
 	var length: float = chunk.end_x - chunk.start_x
 	return x > chunk.start_x + length * 0.1 and x < chunk.end_x - length * 0.1
