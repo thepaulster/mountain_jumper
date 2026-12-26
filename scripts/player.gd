@@ -54,8 +54,8 @@ const SLOW_SINK := 1300.0    # extra sinking (px/s) if you were almost stopped. 
 # --- Pace: how fast the whole flight runs ---
 # This speeds up everything together, so the controls keep the same feel.
 const PACE_START := 1.2      # 1.0 = the old speed, 1.2 = 20% faster
-const PACE_TOP := 1.45       # the fastest it ever gets
-const PACE_TOP_AT := 45000.0 # how far (px) before it reaches PACE_TOP (~3200 m)
+const PACE_TOP := 1.6        # the fastest it ever gets
+const PACE_TOP_AT := 90000.0 # how far (px) before it reaches PACE_TOP (~6400 m)
 var pace := 1.0
 # --- Lift: every new pull uses some up. Stops people floating along by tapping. ---
 const PULL_COST := 0.12      # how much one tap uses (1.0 = a full tank)
@@ -454,6 +454,8 @@ func needs_dive() -> bool:
 		return false
 	if terrain == null or terrain.floor_at(position.x) - position.y < DIVE_ROOM:
 		return false    # too close to the ground: a dive would crash us
+	if terrain.rock_ahead(position.x - 30.0, 650.0):
+		return false    # rocks in front: a dive would hit them
 	return lift < TIRED_AT or (holding and speed < 440.0)
 
 

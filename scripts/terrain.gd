@@ -94,10 +94,10 @@ func add_hazard(kind: String) -> void:
 			add_spires()
 		"overhang":
 			#                             length                  grade                    hills                 gap                   wobble ramp_in ramp_out
-			var chunk := add_chunk(kind, randf_range(750, 1100), randf_range(0.45, 0.62), randf_range(10, 22), randf_range(210, 265), 20.0, 0.28, 0.25)
+			var chunk := add_chunk(kind, randf_range(750, 1100), randf_range(0.45, 0.62), randf_range(10, 22), randf_range(220, 265) + 35.0 * hardness(), 20.0, 0.28, 0.25)
 			cowries_in_gap(chunk, 0.32, 0.7, 60.0)     # under the overhang
 		"cave":
-			var chunk := add_chunk(kind, randf_range(1400, 2200), randf_range(0.36, 0.55), randf_range(40, 72), randf_range(215, 275), 30.0, 0.1, 0.1)
+			var chunk := add_chunk(kind, randf_range(1400, 2200), randf_range(0.36, 0.55), randf_range(40, 72), randf_range(225, 275) + 35.0 * hardness(), 30.0, 0.18, 0.18)
 			cowries_in_gap(chunk, 0.12, 0.88, 80.0)    # all the way through the tunnel
 		"islands":
 			# A calm slope underneath, then a row of floating mountains above it.
@@ -164,7 +164,7 @@ func add_drop() -> void:
 		[800.0, 0.45],                                # the edge
 		[randf_range(450.0, 600.0) + 150.0 * d, steep],  # the fall
 		[900.0, 0.35],                                # pull out!
-	], lerpf(310.0, 250.0, d))
+	], lerpf(300.0, 330.0, d))    # a bit wider later, because you fly faster
 	cowries_in_gap(chunk, 0.3, 0.75, 75.0)            # the shells show the line to fly
 
 
@@ -176,7 +176,7 @@ func add_winding() -> void:
 		legs.append([randf_range(330.0, 420.0), lerpf(1.0, 1.3, d)])    # down...
 		legs.append([randf_range(380.0, 480.0), 0.2])                   # ...and level
 	legs.append([600.0, 0.5])
-	var chunk := add_tunnel("winding", legs, lerpf(300.0, 245.0, d))
+	var chunk := add_tunnel("winding", legs, lerpf(300.0, 325.0, d))
 	cowries_in_gap(chunk, 0.18, 0.85, 95.0)
 
 
@@ -184,12 +184,12 @@ func add_winding() -> void:
 func add_teeth() -> void:
 	var d := hardness()
 	var count := 3 + int(d * 3.0)                     # 3 teeth early, up to 6 later
-	var spacing := lerpf(580.0, 500.0, d)
-	var chunk := add_tunnel("teeth", [[1500.0 + count * spacing, 0.5]], 350.0)
+	var spacing := lerpf(580.0, 600.0, d)
+	var chunk := add_tunnel("teeth", [[1500.0 + count * spacing, 0.5]], lerpf(350.0, 385.0, d))
 	var from_roof := randf() < 0.5
 	for i in count:
 		var x: float = chunk.start_x + 850.0 + i * spacing
-		var tall := lerpf(125.0, 165.0, d) * randf_range(0.9, 1.1)
+		var tall := lerpf(125.0, 155.0, d) * randf_range(0.9, 1.1)
 		if from_roof:
 			var tooth := make_hanging(x, 85.0, ceil_at(x) + tall, tall)
 			tooth[0].y = ceil_at(tooth[0].x) - 6.0    # tuck the top corners into the sloping roof
@@ -211,7 +211,7 @@ func add_split() -> void:
 	var rock_long := randf_range(900.0, 1300.0)
 	var chunk := add_tunnel("split", [
 		[1000.0, 0.45], [rock_long * 0.5, 0.75], [rock_long * 0.5, 0.35], [900.0, 0.5],
-	], lerpf(620.0, 540.0, d))
+	], lerpf(620.0, 660.0, d))
 
 	# The rock in the middle: thin at both ends, fat in the middle.
 	var from: float = chunk.start_x + 900.0
@@ -241,8 +241,8 @@ func add_split() -> void:
 func add_gates() -> void:
 	var d := hardness()
 	var count := 3 + int(d * 2.0)
-	var spacing := lerpf(740.0, 640.0, d)
-	var hole := lerpf(250.0, 205.0, d)                # how big the hole is
+	var spacing := lerpf(740.0, 780.0, d)
+	var hole := lerpf(245.0, 255.0, d)                # how big the hole is
 	var chunk := add_chunk("gates", 900.0 + count * spacing, 0.55, 5.0)
 	var low := randf() < 0.5
 	for i in count:
@@ -420,15 +420,15 @@ func add_breather() -> void:
 # A stretch of gentle slope with 2-4 rock needles to hop over.
 func add_spires() -> void:
 	var d := clampf(end_x / HARD_AT, 0.0, 1.0)          # 0 early in a run, 1 deep in
-	var count := 2 + int(d * 2.0)                       # 2 spires early, up to 4 later
-	var spacing := lerpf(650.0, 480.0, d)               # room to dive back down between them
+	var count := 2 + int(d * 1.5)                       # 2 spires early, 3 later
+	var spacing := lerpf(700.0, 860.0, d)               # you fly faster later, so you need MORE room to dive between them
 	var length := 600.0 + count * spacing
-	var chunk := add_chunk("spires", length, 0.45, 5.0) # gentle slope under them
+	var chunk := add_chunk("spires", length, 0.58, 5.0) # as steep as your glide, so you never sink into them
 
 	var start: float = chunk.start_x
 	for i in count:
 		var x := start + 450.0 + i * spacing + randf_range(-60.0, 60.0)
-		var height := lerpf(140.0, 270.0, d) * randf_range(0.8, 1.2)    # taller later on
+		var height := lerpf(115.0, 150.0, d) * randf_range(0.85, 1.1)   # a bit taller later on, but always hoppable
 		var poly := make_spire(x, randf_range(50.0, 75.0), height)
 
 		var rock := add_shape(chunk.node, poly, SPIRE_COLOR)
@@ -616,6 +616,18 @@ func island_gap(point: Vector2) -> float:
 			var closest := Geometry2D.get_closest_point_to_segment(point, a, b)
 			best = minf(best, point.distance_to(closest))
 	return best
+
+
+# Is there a floating or standing rock between here and "reach" pixels ahead?
+func rock_ahead(x: float, reach: float) -> bool:
+	for chunk in chunks:
+		if chunk.end_x < x or chunk.start_x > x + reach:
+			continue    # this piece is not in front of us
+		for shape in chunk.islands:
+			for point in shape:
+				if point.x > x and point.x < x + reach:
+					return true
+	return false
 
 
 # Put one cowrie into a piece of mountain.
